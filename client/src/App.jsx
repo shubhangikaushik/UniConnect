@@ -4,7 +4,10 @@ const uid=()=>`${Date.now()}-${Math.random().toString(36).slice(2)}`;
 let syncing = false;
 export default function App(){
  const [user,setUser]=useState(()=>{const s=localStorage.getItem("uc_user");return s?JSON.parse(s):null});
- const [tab,setTab]=useState("Feed"),[posts,setPosts]=useState([]),[people,setPeople]=useState([]),[pending,setPending]=useState([]),[draft,setDraft]=useState(""),[comment,setComment]=useState({}),[message,setMessage]=useState(""),[selected,setSelected]=useState(null),[messages,setMessages]=useState([]),[online,setOnline]=useState(navigator.onLine),[notice,setNotice]=useState(""),[search,setSearch]=useState(""),[notices,setNotices]=useState([]);
+ const [tab,setTab]=useState("Feed"),[posts,setPosts]=useState([]),[people,setPeople]=useState([]),[pending,setPending]=useState([]),[draft,setDraft]=useState(""),[comment,setComment]=useState({}),[message,setMessage]=useState(""),[selected,setSelected]=useState(null),[messages,setMessages]=useState([]),[online,setOnline]=useState(navigator.onLine),[notice,setNotice]=useState(""),
+[search,setSearch]=useState(""),
+[studentSearch,setStudentSearch]=useState(""),
+[notices,setNotices]=useState([]);
  const flash=t=>{setNotice(t);setTimeout(()=>setNotice(""),3500)};
  const saveUser=u=>{setUser(u);localStorage.setItem("uc_user",JSON.stringify(u));};
  async function loadFeed(){try{const p=await api("/posts");setPosts(p);await cacheSet("posts",p);}catch{const p=await cacheGet("posts");if(p)setPosts(p);}}
@@ -14,9 +17,9 @@ export default function App(){
   p.author?.name?.toLowerCase().includes(search.toLowerCase())
 );
 
-const filteredPeople=people.filter(p=>
-  p.name?.toLowerCase().includes(search.toLowerCase()) ||
-  p.department?.toLowerCase().includes(search.toLowerCase())
+const filteredPeople = people.filter(p =>
+  p.name?.toLowerCase().includes(studentSearch.toLowerCase().trim()) ||
+  p.department?.toLowerCase().includes(studentSearch.toLowerCase().trim())
 );
  async function loadPending(){try{setPending(await api("/users/pending"));}catch{}}
  async function loadNotices(){try{setNotices(await api("/notices"));}catch(e){flash(e.message);}}
@@ -185,7 +188,55 @@ async function syncQueue() {
  </article>)}
  {!notices.length&&<div className="empty">No notices have been published yet.</div>}
  </>}
- {tab==="Students"&&<><div className="page-title"><div><h1>Students</h1><p>Discover your campus community</p></div></div><div className="people-grid">{filteredPeople.map(p=><div className="person" key={p.id}><div className="avatar big">{p.name[0]}</div><b>{p.name}</b><small>{p.department} · {p.year}</small><p>{p.bio||"Student at UniConnect"}</p><div className="person-actions"><button className="primary" onClick={()=>connect(p)}>Connect</button><button onClick={()=>openChat(p)}>Message</button></div></div>)}</div></>}
+ {tab==="Students"&&<>
+  <div className="page-title">
+    <div>
+      <h1>Students</h1>
+      <p>Discover your campus community</p>
+    </div>
+  </div>
+
+  <div className="search-box">
+    <input
+      value={studentSearch}
+      onChange={e=>setStudentSearch(e.target.value)}
+      placeholder="Search students by name or department..."
+    />
+    {studentSearch && (
+      <button
+        type="button"
+        onClick={()=>setStudentSearch("")}
+      >
+        ✕
+      </button>
+    )}
+  </div>
+
+  <div className="people-grid">
+    {filteredPeople.map(p=>
+      <div className="person" key={p.id}>
+        <div className="avatar big">{p.name[0]}</div>
+        <b>{p.name}</b>
+        <small>{p.department} · {p.year}</small>
+        <p>{p.bio||"Student at UniConnect"}</p>
+        <div className="person-actions">
+          <button className="primary" onClick={()=>connect(p)}>
+            Connect
+          </button>
+          <button onClick={()=>openChat(p)}>
+            Message
+          </button>
+        </div>
+      </div>
+    )}
+  </div>
+
+  {!filteredPeople.length&&(
+    <div className="empty">
+      {studentSearch ? "No students found." : "No students available yet."}
+    </div>
+  )}
+</>}
  {tab==="Messages"&&<div className="messages-page"><div className="page-title"><div><h1>Messages</h1><p>Choose a student from the Students tab to chat.</p></div></div>{selected?<><div className="chat-head"><div className="avatar">{selected.name[0]}</div><b>{selected.name}</b></div><div className="chat-body">{messages.map((m,i)=><div key={i} className={`bubble ${String(m.sender?.id||m.sender?._id||m.sender)===String(user.id)?"mine":""}`}>{m.text}</div>)}</div><form className="comment-form" onSubmit={sendMessage}><input value={message} onChange={e=>setMessage(e.target.value)} placeholder="Write a message…"/><button className="primary">Send</button></form></>:<div className="empty">No conversation selected yet.</div>}</div>}
  {tab==="Profile"&&<Profile user={user} onSave={async data=>{try{const r=await api("/users",{method:"PUT",body:JSON.stringify(data)});saveUser(r.user);flash("Profile updated.");}catch(e){flash(e.message);}}}/>}
  {tab==="Admin"&&user.role==="admin"&&<><div className="page-title"><div><h1>Verification desk</h1><p>Review pending student registrations</p></div><span className="pill">{pending.length} pending</span></div>{pending.map(p=><div className="pending" key={p.id}><div className="avatar">{p.name[0]}</div><div className="pending-info"><b>{p.name}</b><small>{p.email} · {p.department} · {p.year}</small></div><button className="primary" onClick={()=>approve(p)}>Approve</button><button className="danger" onClick={()=>approve(p,"rejected")}>Reject</button></div>)}{!pending.length&&<div className="empty">No pending registrations.</div>}</>}
